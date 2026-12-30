@@ -1,0 +1,590 @@
+# 사람형은 Ninja Adventure(CC0, Pixel-Boy & AAA) 원본 프레임에 색과 머리를 갈아 끼우고, 없는 짐승은 같은 팔레트로 찍는다
+from PIL import Image
+C=20
+P={'#':'141b1b','w':'f2eaf1','W':'e3f1f5','b':'79b8ce','t':'548789','T':'345a52','g':'56864c','G':'a8a129','L':'b9c44a','y':'f1c471','Y':'fce2ca','o':'ef914f','r':'d14b34','m':'965340','n':'a3754e','d':'3b3643','D':'4e484a','s':'5f7160','S':'b9b3b8','z':'8d977f','p':'cf736d','P':'f2ad7d','v':'d3a2c0','V':'7d4f86','U':'523761','R':'8f2f35','e':'9ba7aa','B':'4a5270','c':'7fe0c8'}
+rgb=lambda c:tuple(int(P[c][i:i+2],16) for i in(0,2,4))+(255,)
+src={k:Image.open(f'content__character__{v}.png').convert('RGBA') for k,v in dict(ninja='blue_ninja__sprite',sam='blue_samurai__sprite',boy='boy__sprite',girl='cave_girl__sprite',hat='green_samurai').items()}
+ORDER={'ninja':'#absdyor'.replace('s','s'),}
+HEX={'ninja':dict(a='79b8ce',b='5f7160',c='f2eaf1',d='3b3643',e='f1c471',f='ef914f',g='d14b34'),
+ 'sam':dict(a='3b3643',b='ef914f',c='548789',d='4e484a',e='d14b34',f='79b8ce',g='9ba7aa',h='4a5270',i='f2eaf1'),
+ 'boy':dict(a='d14b34',b='965340',c='ef914f',d='548789',e='e3f1f5',f='2e3939',g='51614e',h='d3a2c0'),
+ 'girl':dict(a='56864c',b='ef914f',c='d14b34',d='345a52',e='a3754e',f='965340',g='4e484a',h='fce2ca',i='f1c471'),
+ 'hat':dict(z='f1c471',b='56864c',c='a8a129',d='d78b4a',e='e3f1f5',f='5f7160',g='8d977f')}
+def art(s): # ascii -> 그림
+    r=[l for l in s.strip('\n').split('\n')]; w=max(map(len,r)); i=Image.new('RGBA',(w,len(r)))
+    for y,l in enumerate(r):
+        for x,c in enumerate(l):
+            if c not in '. ': i.putpixel((x,y),rgb(c))
+    return i
+flip=lambda i:i.transpose(Image.FLIP_LEFT_RIGHT)
+def human(base,cm={},head=None,over=None,hy=1,back=None,cut=11,top=None):
+    """cm: 원본 색 -> 새 색, head/over: (앞,뒤,왼쪽) 아스키, hy: 붙일 높이"""
+    m={tuple(int(HEX[base][k][i:i+2],16) for i in(0,2,4)):rgb(v) for k,v in cm.items()}; out=[]
+    hs=[art(h) if h else None for h in head]+[None] if head else [None]*4; ov=[art(h) if h else None for h in over]+[None] if over else [None]*4
+    for l in(hs,ov): l[3]=flip(l[2]) if l[2] else None
+    S=src[base]; t0=[S.crop((c*16,0,c*16+16,16)).getbbox()[1] for c in range(4)]
+    for c in range(4):
+        for r in range(5):
+            f=S.crop((c*16,r*16,c*16+16,r*16+16)); d=f.load()
+            for y in range(16):
+                for x in range(16):
+                    if d[x,y][3] and d[x,y][:3] in m: d[x,y]=m[d[x,y][:3]]
+            dy=f.getbbox()[1]-t0[c]; dy=max(-1,min(2,dy)); q=Image.new('RGBA',(C,C))
+            if hs[c]:
+                for y in range(0,cut+1+dy):
+                    for x in range(16): d[x,y]=(0,0,0,0)
+            q.alpha_composite(f,(2,4))
+            for im,yy in((hs[c],hy),(ov[c],top if top is not None else hy)):
+                if im: q.alpha_composite(im,((C-im.width)//2,max(0,4+yy+dy)))
+            out.append(q)
+    return out
+def beast(d,u,l,d2=None,u2=None,l2=None,atk=None):
+    """앞/뒤/왼쪽 두 장씩. 네 걸음은 1 2 1 2로 돈다"""
+    A=lambda s:(lambda i:(lambda q:(q.alpha_composite(i,((C-i.width)//2,C-i.height)),q)[1])(Image.new('RGBA',(C,C))))(art(s))
+    o=[]
+    for a,b in((d,d2),(u,u2),(l,l2)):
+        a=A(a); b=A(b) if b else (lambda q:(q.alpha_composite(a.crop((0,0,C,C-1)),(0,1)),q)[1])(Image.new('RGBA',(C,C))); o.append([a,b,a,b,b])
+    o.append([flip(i) for i in o[2]]); return [i for s in o for i in s]
+SK=('''
+....########....
+...#wwwwwwww#...
+..#wwwwwwwwww#..
+..#wwwwwwwwwS#..
+..#w##www##wS#..
+..#w###w###wS#..
+..#w##www##SS#..
+..#wwww#wwwSS#..
+...#SwwwwwSS#...
+....#w#w#w#.....
+....########....''','''
+....########....
+...#wwwwwwww#...
+..#wwwwwwwwww#..
+..#wwwwwwwwwS#..
+..#wwwwwwwwSS#..
+..#wwwwwwwSSS#..
+..#SwwwwwSSSS#..
+..#SSwwwSSSSS#..
+...#SSSSSSSS#...
+....#SSSSSS#....
+....########....''','''
+....########....
+...#wwwwwwww#...
+..#wwwwwwwwww#..
+..#wwwwwwwwwS#..
+..#w##wwwwwwS#..
+..#w###wwwwSS#..
+..#w##wwwwwSS#..
+..##wwwwwwSS#...
+..#wwwwwSSS#....
+...#w#w#S##.....
+....######......''')
+HELM=('''
+......#rr#......
+...####rr####...
+..#eeWWrrWeee#..
+.#eWWWeeeeeeee#.
+.#eWeeeeeeeeBe#.
+.#ee########ee#.
+.#e##bb##bb##e#.
+.#ee########BB#.
+.#eeeB#B#B#eBB#.
+..#eeB#B#B#BB#..
+...#BBBBBBBB#...
+....########....''','''
+......#rr#......
+...####rr####...
+..#eeWWrrWeee#..
+.#eWWWerreeeee#.
+.#eWeeerreeeBe#.
+.#eeeeerreeeBe#.
+.#eeeeerreeBBB#.
+.#eeeeeeeeeBBB#.
+.#eBeeeeeeBBBB#.
+..#BBBBBBBBBB#..
+...#BBBBBBBB#...
+....########....''','''
+.......##rrr#...
+...####rrrrr#...
+..#eWWWrreeerr#.
+.#eWWWeeeeeeer#.
+.#eWeeeeeeeBe#..
+.######eeeeBe#..
+.#bb###eeeBBB#..
+.######eeeBBB#..
+.#B#B#BeeBBBB#..
+..#B#BBeBBBB#...
+...#BBBBBBB#....
+....#######.....''')
+WOLF=('''
+..#..........#..
+.#e#........#e#.
+.#pe#.####.#ep#.
+.#pee#eeee#eep#.
+.#eeeeeeeeeeee#.
+..#eBeeeeeeBe#..
+..#e#yeeeey#e#..
+..#ee#eWWe#ee#..
+..#BeeW##WeeB#..
+...#eeWWWWee#...
+....#w####w#....
+.....######.....''','''
+..#..........#..
+.#e#........#e#.
+.#ee#.####.#ee#.
+.#eee#eeee#eee#.
+.#eeeeeeeeeeee#.
+..#eeeBeeBeee#..
+..#eeeeBBeeee#..
+..#eeeeeeeeee#..
+..#BeeeeeeeeB#..
+...#BBeeeeBB#...
+....#BBBBBB#....
+.....######.....''','''
+.........#......
+........#e#.#...
+.....####ee#e#..
+....#eeeeeeee#..
+...#eeeeeeeeee#.
+..#ee#yeeeeeee#.
+.#eee#eeeeBeee#.
+#WWeeeeeeBeeee#.
+##WWWWeeeBeee#..
+.#w#w##eeBBe#...
+..######BBB#....
+......#####.....''')
+TROLL=('''
+.....######.....
+....#dd##dd#....
+...#ddttttdd#...
+..#tttttttttt#..
+.##tTTttttTTt##.
+#tt##y#tt#y##tt#
+#pt#tttttttt#tp#
+.#ttttt##tttttt#
+..#ttTttttTttt#.
+..#tw######wtT#.
+..#tWrrrrrrWTT#.
+...#TTTTTTTTT#..
+....#########...''','''
+.....######.....
+....#dddddd#....
+...#dddddddd#...
+..#tdddddddtt#..
+.##ttddddddtt##.
+#ttttddddddtttt#
+#tttttddddttttt#
+.#ttttddddtttt#.
+..#tttttddtttt#.
+..#tttttttttTT#.
+..#TtttttttTTT#.
+...#TTTTTTTTT#..
+....#########...''','''
+.....######.....
+....#dddddd#....
+...#ttddddddd#..
+..#tttttddddd#..
+..#TTttttddddt#.
+..#y##tttttt##..
+.#tttttttttttt#.
+#tttttttttp#tt#.
+#t#ttttttttt##..
+.#w#####ttTT#...
+.#Wrrrr#tTTT#...
+..#TTTTTTTT#....
+...########.....''')
+CAT=('''
+..#..........#..
+.#o#........#o#.
+.#po#.####.#op#.
+.#poo#oyyo#oop#.
+.#ooooyyyyoooo#.
+.#oooooooooooo#.
+.#oo#oooooo#oo#.
+.#oo#owwwwo#oo#.
+.#yooww##wwooy#.
+..#ooww##wwoo#..
+...#oowwwwoo#...
+....########....''','''
+..#..........#..
+.#o#........#o#.
+.#oo#.####.#oo#.
+.#ooo#oyyo#ooo#.
+.#ooooyyyyoooo#.
+.#ooooooooooom#.
+.#yoooooooooom#.
+.#ooooooooooom#.
+.#yoooooooooom#.
+..#oooooooomm#..
+...#mmmmmmmm#...
+....########....''','''
+......#....#....
+.....#o#..#o#...
+.....#oo##oo#...
+...##oooyyoo#...
+..#oooooyyooo#..
+.#oooooooooooo#.
+.#oo#ooooooyyo#.
+.#oo#ooooooooo#.
+##wwwoooooooyo#.
+.#wwwooooooom#..
+..#wwoooooom#...
+...#########....''')
+GOBEAR=('''
+................
+................
+................
+................
+................
+................
+.###..........##
+.#LL#........#L#
+..#gL........g#.
+...##.........#.''','''
+................
+................
+................
+................
+................
+................
+##............##
+#g#..........#g#
+.#g..........g#.
+..#..........#..''','''
+................
+................
+................
+................
+................
+................
+.........###....
+.......##Lg#....
+......#LLg#.....
+.......###......''')
+HORN=('''
+.#............#.
+#Y#..........#Y#
+#Y#..........#Y#
+.#Y#........#Y#.
+..##........##..''',)*2+('''
+......##........
+.....#Y#........
+.....#Y##.......
+......#YY#......
+.......##.......''',)
+TUSK=('''
+....#......#....
+....#w....w#....
+....#w....w#....''',None,'''
+..#.............
+..#w............
+..#w............''')
+CROWN=('''
+...#..##..#...
+..#y##yy##y#..
+..#yyyryyyy#..
+..#oooooooo#..
+..##########..''',)*3
+HAT=('''
+...######...
+.##wwwwww##.
+#wwwwwwwwww#
+#wwWwwWwwwS#
+.#wwWwwWwS#.
+.#wwwwwwSS#.
+.#SSSSSSSS#.
+.##########.''',)*3
+KASA=None
+BEARD=('''
+.#wwwwwwww#.
+..#wwwwww#..
+...#wwww#...''',None,'''
+.#www.......
+.#wwww......
+..#ww.......''')
+GLASS=('''
+.#bb####bb#.
+.#bb#..#bb#.''',None,None)
+BOW=('''
+.#rr#..#rr#.
+.#rrr##rrr#.
+.#rr#rr#rr#.
+..##.##.##..''',)*2+('''
+......#rr#..
+......#rrr#.
+......#rr#..
+.......##...''',)
+BAND=('''
+#yyyyyyyyyy#
+#rrrrrrrrrr#''',)*3
+SHIELD=('''
+...........####.
+..........#yyyy#
+..........#yrry#
+..........#yrry#
+..........#yyyy#
+...........#yy#.
+............##..''',None,'''
+#####...........
+#yyy#...........
+#yry#...........
+#yry#...........
+#yyy#...........
+.#y#............
+..#.............''')
+RAT=dict(d='''
+.##......##.
+#pp#....#pp#
+#pPe####ePp#
+.#eeeeeeee#.
+.#eeeeeeee#.
+.#e#eeee#e#.
+.#eeeppeee#.
+..#e#ww#e#..
+..#eeeeee#..
+..#p#..#p#..''',u='''
+.##......##.
+#ee#....#ee#
+#eee####eee#
+.#eeeeeeee#.
+.#eeeeeeee#.
+.#eeeeeeeB#.
+.#eeeeeeBB#.
+.#BeeeeBBB#.
+..#BBppBB#..
+...##pp##...
+.....#pp#...
+......##....''',l='''
+......##........
+.....#pp#.......
+...###pe#.###...
+..#eeeeee#eee#..
+.#e#eeeeeeeeee#.
+#peeeeeeeeeeeB#p
+.#w#eeeeeeeeBB#p
+..##eeeBeeeBB#p#
+...#p#p##p#p###.
+....#.#..#.#....''')
+BAT=dict(d='''
+.##....##....##.
+#VV#..#UU#..#VV#
+#VVV##UUUU##VVV#
+#VVVV#yUUy#VVVV#
+#V#VVUUUUUUVV#V#
+.#.#V#wUUw#V#.#.
+....#.#UU#.#....
+.......##.......
+................
+................
+................''',u='''
+.##....##....##.
+#VV#..#UU#..#VV#
+#VVV##UUUU##VVV#
+#VVVV#UUUU#VVVV#
+#V#VVUUUUUUVV#V#
+.#.#V#UUUU#V#.#.
+....#.#UU#.#....
+.......##.......
+................
+................
+................''',l='''
+........###.....
+.......#VVV#....
+...#..#VVVVV#...
+..#U##VVVVVV#...
+.#yUUUVVVVV#....
+.#wUUUUVV#V#....
+..#UUUUU#.#.....
+...##U##........
+.....#..........
+................
+................''',d2='''
+................
+......#..#......
+.....#UUUU#.....
+...##yUUUUy##...
+..#VVUUUUUUVV#..
+.#VVV#wUUw#VVV#.
+#VVV#.#UU#.#VVV#
+#VV#...##...#VV#
+#V#..........#V#
+.#............#.
+................
+................''',u2='''
+................
+......#..#......
+.....#UUUU#.....
+...##UUUUUU##...
+..#VVUUUUUUVV#..
+.#VVV#UUUU#VVV#.
+#VVV#.#UU#.#VVV#
+#VV#...##...#VV#
+#V#..........#V#
+.#............#.
+................
+................''',l2='''
+................
+...#............
+..#U##..........
+.#yUUU##........
+.#wUUUVV##......
+..#UUUVVVV#.....
+...##UVVVVV#....
+.....##VVVV#....
+.......#VVV#....
+........###.....
+................
+................''')
+def slime(a,b,c):
+    f=lambda s:s.replace('1',a).replace('2',b).replace('3',c)
+    return dict(d=f('''
+.....####.....
+...##3111##...
+..#33111111#..
+.#331111111#..
+.#311#111#11#.
+#1111#111#112#
+#111111111112#
+#111p1##1p122#
+#211111111222#
+.#2222222222#.
+..##########..'''),u=f('''
+.....####.....
+...##3111##...
+..#33111111#..
+.#331111111#..
+.#3111111111#.
+#111111111112#
+#111111111112#
+#111111111122#
+#211111111222#
+.#2222222222#.
+..##########..'''),l=f('''
+.....####.....
+...##3111##...
+..#33111111#..
+.#331111111#..
+.#1#111#1111#.
+#11#111#11112#
+#111111111112#
+#1p1##1p11122#
+#211111111222#
+.#2222222222#.
+..##########..'''),d2=f('''
+...########...
+.##33111111##.
+#3331111111112#
+#331#1111#1112#
+#111#1111#1112#
+#1p111##11p122#
+#2111111111222#
+.#22222222222#.
+..###########..'''),u2=f('''
+...########...
+.##33111111##.
+#3331111111112#
+#3311111111112#
+#1111111111112#
+#1111111111122#
+#2111111111222#
+.#22222222222#.
+..###########..'''),l2=f('''
+...########...
+.##33111111##.
+#3331111111112#
+#1#1111#111112#
+#1#1111#111112#
+#p11##1p111122#
+#2111111111222#
+.#22222222222#.
+..###########..'''))
+DRAKE=dict(d='''
+..#..........#..
+.#Y#.######.#Y#.
+.#YY#rrrrrr#YY#.
+..##rrrrrrrr##..
+#..#rrrrrrrr#..#
+r#.#r#yrry#r#.#r
+rr##r##rr##r##rr
+rrr#rrrrrrrr#rrr
+#rr#oo#oo#oo#rr#
+.###oooooooo###.
+...#w#w##w#w#...
+..#rr#yyyy#rr#..
+..#Rr#yooy#rR#..
+..#Rr#yyyy#rR#..
+...##R#yy#R##...
+...#YY####YY#...''',u='''
+..#..........#..
+.#Y#.######.#Y#.
+.#YY#rrrrrr#YY#.
+..##rrrRRrrr##..
+#..#rrrRRrrr#..#
+r#.#rrrrrrrr#.#r
+rr##rrrRRrrr##rr
+rrr#rrrRRrrr#rrr
+#rr##rrrrrr##rr#
+.###rrrRRrrr###.
+...#rrrRRrrr#...
+..#rrrrrrrrrr#..
+..#RrrrRRrrrR#..
+..#RRrrRRrrRR#..
+...##RrrrrR##...
+...#YY#rR#YY#...''',l='''
+......##...##...
+.....#YY#.#rr#..
+...###Y#.#rrr#..
+..#rrrr##rrrr#..
+.#rrrrrr#rrrr##.
+.#r#yrrrr#rrrr#.
+#rr##rrrr#rrr#..
+#r#rrrrrrr#rr#..
+#oooooorrrr##.#.
+.#w#w#oorrrr##r#
+..######rrrrrrr#
+....#yyorrrrrR#.
+....#yoyrrrRR#..
+....#yyorrRRR#..
+.....##RR##RR#..
+....#YYY#YYY#...''')
+E=lambda *a,**k:human(*a,**k)
+ACT={
+ 'hero':E('boy'),
+ 'rat':beast(**RAT),'bat':beast(**BAT),'slime':beast(**slime('L','g','Y')),
+ 'goblin':E('boy',dict(a='g',b='T',c='L',e='n',d='m',h='n',f='m',g='m'),over=GOBEAR),
+ 'orc':E('sam',dict(b='z',e='s',c='m',f='n',d='R',a='d',g='y',h='m',i='w'),over=TUSK,top=10),
+ 'skeleton':E('boy',dict(e='S',c='w',d='e',a='w',b='S',h='#',f='e',g='e'),head=SK),
+ 'zombie':E('boy',dict(a='T',b='d',c='z',e='B',d='n',h='r',f='m',g='m')),
+ 'wolf':E('sam',dict(b='e',c='B',e='B',f='e',a='B',d='B',g='e',h='B',i='e'),head=WOLF,hy=0),
+ 'troll':E('sam',dict(b='t',c='n',e='T',f='t',a='T',d='m',g='t',h='m',i='t'),head=TROLL,hy=-1),
+ 'vampire':E('sam',dict(b='w',e='r',c='R',f='d',a='d',d='U',g='r',h='R',i='w')),
+ 'necro':E('ninja',dict(a='V',b='U',c='v',e='c',f='z',g='U')),
+ 'demon':E('boy',dict(a='R',b='U',c='r',e='D',d='d',h='d',f='d',g='d'),over=HORN,hy=-1),
+ 'dragon':beast(**DRAKE),
+ 'knight':E('ninja',dict(a='B',b='d',c='e',e='e',f='e',g='B',d='d'),head=HELM,hy=0,over=SHIELD,top=9),
+ 'lich':E('ninja',dict(a='T',b='d',c='t',e='y',f='w',g='S',d='d'),over=CROWN,hy=-2),
+ 'shadow':E('ninja',dict(a='d',b='#',c='D',e='r',f='D',g='d',d='#')),
+ 'gambler':E('hat',dict(z='V',d='U',b='R',c='y')),
+ 'merchant':E('hat'),
+}
+SHOP={
+ 'cook':E('girl',dict(a='D',d='d',e='w',f='S',i='D',h='w',g='S'),over=HAT,hy=-4),
+ 'cook2':E('boy',dict(a='n',b='m',e='w',d='S',f='S',g='S',h='r'),over=HAT,hy=-4),
+ 'server':E('boy',dict(a='D',b='d',e='r',d='d',h='y')),
+ 'server2':E('girl',dict(a='R',d='U',i='r',e='r',f='R',h='w',g='R')),
+ 'girl':E('girl',dict(a='D',d='d',i='D',e='p',f='v',h='r',g='v')),
+ 'boy':E('boy',dict(a='y',b='n',e='g',d='B',h='w')),
+ 'office':E('sam',dict(c='B',f='w',e='D',h='B',g='r')),
+ 'grandpa':E('sam',dict(a='S',d='w',c='n',f='G',h='n')),
+ 'cat':E('boy',dict(e='b',d='t',c='o',a='o',b='m',h='y'),head=CAT,hy=0),
+ 'vip':E('ninja',dict(a='V',b='U',c='v',e='P',f='P',g='y',d='U')),
+ 'lucky':E('girl',dict(a='y',d='o',i='w',e='w',f='y',h='r',g='y',c='o'),over=CROWN,hy=-3),
+}
+def sheet(A,path):
+    S=Image.new('RGBA',(C*20,C*len(A)))
+    for j,fr in enumerate(A.values()):
+        for i,f in enumerate(fr): S.paste(f,(i*C,j*C))
+    S.save(path); return S
+if __name__=='__main__':
+    for A,p in((ACT,'actors.png'),(SHOP,'people.png')):
+        S=sheet(A,p); B=Image.new('RGBA',S.size,(74,66,92,255)); B.alpha_composite(S); B=B.crop((0,0,400,S.height)); B.resize((B.width*4,B.height*4),0).save('/tmp/v/'+p)
